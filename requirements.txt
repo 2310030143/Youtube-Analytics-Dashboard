@@ -1,0 +1,21 @@
+Flask==2.3.3
+Flask-CORS==4.0.0
+requests==2.31.0
+python-dotenv==1.0.0
+textblob==0.17.1
+vaderSentiment==3.3.2
+gunicorn==21.2.0
+Werkzeug==2.3.7ask-CORS==4.0.0
+requests==2.31.0
+python-dotenv==1.0.0
+textblob==0.17.1
+vaderSentiment==3.3.2
+gunicorn==21.2.0
+Werkzeug==2.3.7
+
+# Multilingual and emoji support
+googletrans==4.0.0rc1
+langdetect==1.0.9
+emoji==2.8.0
+textblob-de==0.4.3
+deep-translator==1.11.4

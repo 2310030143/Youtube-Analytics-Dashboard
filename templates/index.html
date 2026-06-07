@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YouTube Channel Insights Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <h1><i class="fab fa-youtube"></i> YouTube Channel Insights Dashboard</h1>
+            <p>Get comprehensive analytics, playlists, and sentiment analysis for any YouTube channel</p>
+        </header>
+
+        <div class="search-section">
+            <div class="search-form">
+                <input type="text" id="channelInput" placeholder="Enter YouTube channel name to search..." />
+                <button id="searchBtn" onclick="searchChannels()">
+                    <i class="fas fa-search"></i> Search Channels
+                </button>
+            </div>
+            <div class="loading-spinner" id="loadingSpinner">
+                <i class="fas fa-spinner fa-spin"></i> Searching channels...
+            </div>
+        </div>
+
+        <div id="channelResults" class="channel-results" style="display: none;">
+            <h2><i class="fas fa-list"></i> Search Results</h2>
+            <div id="channelList" class="channel-list">
+                <!-- Channel search results will be populated here -->
+            </div>
+        </div>
+
+        <div id="selectedChannel" class="selected-channel" style="display: none;">
+            <div class="channel-summary">
+                <img id="selectedChannelThumbnail" src="" alt="Channel Thumbnail" />
+                <div class="channel-basic-info">
+                    <h3 id="selectedChannelTitle"></h3>
+                    <p id="selectedChannelDescription"></p>
+                </div>
+                <button id="changeChannelBtn" onclick="changeChannel()">
+                    <i class="fas fa-exchange-alt"></i> Change Channel
+                </button>
+            </div>
+            
+            <div class="analysis-tabs">
+                <button class="tab-button active" onclick="showTab('analytics')">
+                    <i class="fas fa-chart-line"></i> Analytics
+                </button>
+                <button class="tab-button" onclick="showTab('playlists')">
+                    <i class="fas fa-list"></i> Playlists
+                </button>
+                <button class="tab-button" onclick="showTab('sentiment')">
+                    <i class="fas fa-heart"></i> Analysis
+                </button>
+            </div>
+        </div>
+
+        <div id="errorMessage" class="error-message"></div>
+
+        <div id="results" class="results">
+            <!-- Analytics Tab -->
+            <div id="analyticsTab" class="tab-content active">
+                <div class="section">
+                    <h2><i class="fas fa-chart-line"></i> Channel Analytics</h2>
+                    <div class="loading-message" id="analyticsLoading">
+                        <i class="fas fa-spinner fa-spin"></i> Loading analytics...
+                    </div>
+                    <div class="channel-details" id="analyticsContent" style="display: none;">
+                        <div class="channel-header">
+                            <img id="channelThumbnail" src="" alt="Channel Thumbnail" />
+                            <div class="channel-info">
+                                <h3 id="channelTitle"></h3>
+                                <p id="channelDescription"></p>
+                                <p class="channel-date">Created: <span id="channelCreated"></span></p>
+                            </div>
+                        </div>
+                        <div class="stats-grid">
+                            <div class="stat-card">
+                                <i class="fas fa-users"></i>
+                                <h4>Subscribers</h4>
+                                <p id="subscriberCount"></p>
+                            </div>
+                            <div class="stat-card">
+                                <i class="fas fa-eye"></i>
+                                <h4>Total Views</h4>
+                                <p id="viewCount"></p>
+                            </div>
+                            <div class="stat-card">
+                                <i class="fas fa-video"></i>
+                                <h4>Total Videos</h4>
+                                <p id="videoCount"></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Playlists Tab -->
+            <div id="playlistsTab" class="tab-content">
+                <div class="section">
+                    <h2><i class="fas fa-list"></i> Channel Playlists</h2>
+                    <div class="loading-message" id="playlistsLoading">
+                        <i class="fas fa-spinner fa-spin"></i> Loading playlists...
+                    </div>
+                    <div id="playlistsContainer" class="playlists-grid" style="display: none;">
+                        <!-- Playlists will be populated here -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sentiment Analysis Tab -->
+            <div id="sentimentTab" class="tab-content">
+                <div class="section">
+                    <h2><i class="fas fa-heart"></i>Analysis</h2>
+                    <div class="loading-message" id="sentimentLoading">
+                        <i class="fas fa-spinner fa-spin"></i> Analyzing...
+                    </div>
+                    <div id="sentimentContainer" style="display: none;">
+                        <!-- Sentiment analysis results will be populated here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let isSearching = false;
+        let selectedChannelId = null;
+        let channelData = null;
+
+        function showError(message) {
+            const errorDiv = document.getElementById('errorMessage');
+            errorDiv.textContent = message;
+            errorDiv.style.display = 'block';
+            setTimeout(() => {
+                errorDiv.style.display = 'none';
+            }, 5000);
+        }
+
+        function showLoading(show, type = 'search') {
+            const spinner = document.getElementById('loadingSpinner');
+            const button = document.getElementById('searchBtn');
+            
+            if (show) {
+                spinner.style.display = 'block';
+                button.disabled = true;
+                button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Searching...';
+            } else {
+                spinner.style.display = 'none';
+                button.disabled = false;
+                button.innerHTML = '<i class="fas fa-search"></i> Search Channels';
+            }
+        }
+
+        function showTabLoading(show, tabName) {
+            const loadingElement = document.getElementById(`${tabName}Loading`);
+            const contentElement = document.getElementById(`${tabName}Content`) || 
+                                   document.getElementById(`${tabName}Container`);
+            
+            if (show) {
+                loadingElement.style.display = 'block';
+                if (contentElement) contentElement.style.display = 'none';
+            } else {
+                loadingElement.style.display = 'none';
+                if (contentElement) contentElement.style.display = 'block';
+            }
+        }
+
+        function formatNumber(num) {
+            if (num === 'Hidden' || num === 'Unknown') return num;
+            return parseInt(num).toLocaleString();
+        }
+
+        function formatDate(dateString) {
+            const date = new Date(dateString);
+            return date.toLocaleDateString('en-US', {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric'
+            });
+        }
+
+        async function searchChannels() {
+            if (isSearching) return;
+
+            const channelInput = document.getElementById('channelInput').value.trim();
+            
+            if (!channelInput) {
+                showError('Please enter a channel name to search');
+                return;
+            }
+
+            isSearching = true;
+            showLoading(true);
+            document.getElementById('channelResults').style.display = 'none';
+            document.getElementById('selectedChannel').style.display = 'none';
+            document.getElementById('results').style.display = 'none';
+
+            try {
+                const response = await fetch('/api/search-channels', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        query: channelInput
+                    })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || 'Search failed');
+                }
+
+                displayChannelResults(data.channels);
+
+            } catch (error) {
+                showError(error.message);
+            } finally {
+                isSearching = false;
+                showLoading(false);
+            }
+        }
+
+        function displayChannelResults(channels) {
+            const container = document.getElementById('channelList');
+            container.innerHTML = '';
+
+            if (channels.length === 0) {
+                container.innerHTML = '<p class="no-data">No channels found. Try a different search term.</p>';
+                document.getElementById('channelResults').style.display = 'block';
+                return;
+            }
+
+            channels.forEach(channel => {
+                const channelCard = document.createElement('div');
+                channelCard.className = 'channel-result-card';
+                channelCard.innerHTML = `
+                    <img src="${channel.thumbnail}" alt="${channel.title}" />
+                    <div class="channel-result-info">
+                        <h4>${channel.title}</h4>
+                        <p>${channel.description.length > 150 ? 
+                            channel.description.substring(0, 150) + '...' : 
+                            channel.description}</p>
+                        <div class="channel-stats">
+                            <span><i class="fas fa-users"></i> ${formatNumber(channel.subscriber_count)} subscribers</span>
+                            <span><i class="fas fa-video"></i> ${formatNumber(channel.video_count)} videos</span>
+                        </div>
+                        <button class="select-channel-btn" onclick="selectChannel('${channel.id}')">
+                            <i class="fas fa-check"></i> Select Channel
+                        </button>
+                    </div>
+                `;
+                container.appendChild(channelCard);
+            });
+
+            document.getElementById('channelResults').style.display = 'block';
+        }
+
+        function selectChannel(channelId) {
+            selectedChannelId = channelId;
+            document.getElementById('channelResults').style.display = 'none';
+            document.getElementById('selectedChannel').style.display = 'block';
+            document.getElementById('results').style.display = 'block';
+            
+            // Load channel basic info for the summary
+            loadChannelSummary(channelId);
+            
+            // Load analytics by default
+            showTab('analytics');
+        }
+
+        function changeChannel() {
+            selectedChannelId = null;
+            channelData = null;
+            document.getElementById('selectedChannel').style.display = 'none';
+            document.getElementById('results').style.display = 'none';
+            document.getElementById('channelResults').style.display = 'block';
+            document.getElementById('channelInput').value = '';
+        }
+
+        async function loadChannelSummary(channelId) {
+            try {
+                const response = await fetch('/api/channel-summary', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        channel_id: channelId
+                    })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || 'Failed to load channel summary');
+                }
+
+                // Update selected channel summary
+                document.getElementById('selectedChannelThumbnail').src = data.thumbnail;
+                document.getElementById('selectedChannelTitle').textContent = data.title;
+                document.getElementById('selectedChannelDescription').textContent = 
+                    data.description.length > 100 ? 
+                    data.description.substring(0, 100) + '...' : 
+                    data.description;
+
+            } catch (error) {
+                console.error('Error loading channel summary:', error);
+            }
+        }
+
+        function showTab(tabName) {
+            // Hide all tab contents
+            document.querySelectorAll('.tab-content').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            
+            // Remove active class from all buttons
+            document.querySelectorAll('.tab-button').forEach(button => {
+                button.classList.remove('active');
+            });
+            
+            // Show selected tab
+            document.getElementById(`${tabName}Tab`).classList.add('active');
+            document.querySelector(`[onclick="showTab('${tabName}')"]`).classList.add('active');
+            
+            // Load data for the selected tab
+            loadTabData(tabName);
+        }
+
+        async function loadTabData(tabName) {
+            if (!selectedChannelId) return;
+
+            const endpoints = {
+                'analytics': '/api/channel-analytics',
+                'playlists': '/api/channel-playlists',
+                'sentiment': '/api/sentiment-analysis'
+            };
+
+            try {
+                showTabLoading(true, tabName);
+
+                const response = await fetch(endpoints[tabName], {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        channel_id: selectedChannelId
+                    })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || `Failed to load ${tabName} data`);
+                }
+
+                // Display data based on tab type
+                switch(tabName) {
+                    case 'analytics':
+                        displayAnalytics(data);
+                        break;
+                    case 'playlists':
+                        displayPlaylists(data.playlists);
+                        break;
+                    case 'sentiment':
+                        displaySentimentAnalysis(data.sentiment_analysis);
+                        break;
+                }
+
+            } catch (error) {
+                showError(error.message);
+            } finally {
+                showTabLoading(false, tabName);
+            }
+        }
+
+        function displayAnalytics(data) {
+            document.getElementById('channelThumbnail').src = data.thumbnail;
+            document.getElementById('channelTitle').textContent = data.title;
+            document.getElementById('channelDescription').textContent = 
+                data.description.length > 300 ? 
+                data.description.substring(0, 300) + '...' : 
+                data.description;
+            document.getElementById('channelCreated').textContent = formatDate(data.created_date);
+            document.getElementById('subscriberCount').textContent = formatNumber(data.subscriber_count);
+            document.getElementById('viewCount').textContent = formatNumber(data.view_count);
+            document.getElementById('videoCount').textContent = formatNumber(data.video_count);
+        }
+
+        function displayPlaylists(playlists) {
+            const container = document.getElementById('playlistsContainer');
+            container.innerHTML = '';
+
+            if (playlists.length === 0) {
+                container.innerHTML = '<p class="no-data">No public playlists found for this channel.</p>';
+                return;
+            }
+
+            playlists.forEach(playlist => {
+                const playlistCard = document.createElement('div');
+                playlistCard.className = 'playlist-card';
+                playlistCard.innerHTML = `
+                    <img src="${playlist.thumbnail}" alt="${playlist.title}" />
+                    <div class="playlist-info">
+                        <h4>${playlist.title}</h4>
+                        <p>${playlist.description.length > 100 ? 
+                            playlist.description.substring(0, 100) + '...' : 
+                            playlist.description}</p>
+                        <div class="playlist-meta">
+                            <span><i class="fas fa-video"></i> ${playlist.video_count} videos</span>
+                            <a href="${playlist.youtube_url}" target="_blank" rel="noopener noreferrer">
+                                <i class="fas fa-external-link-alt"></i> View on YouTube
+                            </a>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(playlistCard);
+            });
+        }
+
+        function createSentimentChart(canvasId, data) {
+            const ctx = document.getElementById(canvasId).getContext('2d');
+            return new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Positive', 'Neutral', 'Negative'],
+                    datasets: [{
+                        data: [data.positive, data.neutral, data.negative],
+                        backgroundColor: ['#4CAF50', '#FF9800', '#F44336'],
+                        borderWidth: 2,
+                        borderColor: '#fff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom'
+                        }
+                    }
+                }
+            });
+        }
+
+        function displaySentimentAnalysis(sentimentData) {
+            const container = document.getElementById('sentimentContainer');
+            container.innerHTML = '';
+
+            if (sentimentData.length === 0) {
+                container.innerHTML = '<p class="no-data">No sentiment analysis data available.</p>';
+                return;
+            }
+
+            sentimentData.forEach((videoData, index) => {
+                const videoCard = document.createElement('div');
+                videoCard.className = 'sentiment-card';
+                
+                const chartId = `sentimentChart${index}`;
+                
+                videoCard.innerHTML = `
+                    <div class="video-info">
+                        <img src="${videoData.video.thumbnail}" alt="${videoData.video.title}" />
+                        <div class="video-details">
+                            <h4>${videoData.video.title}</h4>
+                            <p class="video-date">Published: ${formatDate(videoData.video.published_at)}</p>
+                            <p class="comment-count">Total Comments Analyzed: ${videoData.total_comments}</p>
+                        </div>
+                    </div>
+                    <div class="sentiment-analysis">
+                        <div class="chart-container">
+                            <canvas id="${chartId}"></canvas>
+                        </div>
+                        <div class="sentiment-breakdown">
+                            <div class="sentiment-stat positive">
+                                <span class="percentage">${videoData.sentiment_breakdown.positive}%</span>
+                                <span class="label">Positive</span>
+                            </div>
+                            <div class="sentiment-stat neutral">
+                                <span class="percentage">${videoData.sentiment_breakdown.neutral}%</span>
+                                <span class="label">Neutral</span>
+                            </div>
+                            <div class="sentiment-stat negative">
+                                <span class="percentage">${videoData.sentiment_breakdown.negative}%</span>
+                                <span class="label">Negative</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="sample-comments">
+                        <h5>Sample Comments:</h5>
+                        <div class="comments-grid">
+                            ${['positive', 'neutral', 'negative'].map(sentiment => `
+                                <div class="comment-category ${sentiment}">
+                                    <h6>${sentiment.charAt(0).toUpperCase() + sentiment.slice(1)}</h6>
+                                    ${videoData.sample_comments[sentiment].length > 0 ? 
+                                        videoData.sample_comments[sentiment].map(comment => `
+                                            <div class="sample-comment">
+                                                <p>"${comment.text}"</p>
+                                                <small>- ${comment.author}</small>
+                                                ${comment.sentiment_score ? `<span class="sentiment-score">Score: ${comment.sentiment_score}</span>` : ''}
+                                            </div>
+                                        `).join('') : 
+                                        '<p class="no-comments">No comments available</p>'
+                                    }
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+                
+                container.appendChild(videoCard);
+                
+                // Create chart after the element is added to DOM
+                setTimeout(() => {
+                    createSentimentChart(chartId, videoData.sentiment_breakdown);
+                }, 100);
+            });
+        }
+
+        // Allow Enter key to trigger search
+        document.getElementById('channelInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                searchChannels();
+            }
+        });
+    </script>
+</body>
+</html>
